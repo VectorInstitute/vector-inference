@@ -6,6 +6,7 @@ and configuration handling for the vector inference package.
 
 import json
 import os
+import re
 import subprocess
 import warnings
 from pathlib import Path
@@ -19,6 +20,10 @@ from vec_inf.client._exceptions import MissingRequiredFieldsError
 from vec_inf.client._slurm_vars import CACHED_MODEL_CONFIG_PATH, REQUIRED_ARGS
 from vec_inf.client.config import ModelConfig
 from vec_inf.client.models import ModelStatus
+
+
+# Match the structured severity field before the provider's message body.
+_LIBFABRIC_WARNING = re.compile(r"^libfabric:\d+:\d+:[^<]*\(\):\d+<warn>\s")
 
 
 def run_bash_command(command: str) -> tuple[str, str]:
@@ -143,7 +148,9 @@ def is_server_running(
         # Check for fatal errors (only if we haven't seen ready signature yet)
         if not ready_signature_found:
             # Skip lines that match ignore patterns
-            if any(ignore_pattern in line_lower for ignore_pattern in ignore_patterns):
+            if _LIBFABRIC_WARNING.match(line_lower) or any(
+                ignore_pattern in line_lower for ignore_pattern in ignore_patterns
+            ):
                 continue
 
             # Check for fatal error patterns
