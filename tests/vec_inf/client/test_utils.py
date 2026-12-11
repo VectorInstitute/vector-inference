@@ -81,6 +81,32 @@ def test_is_server_running_statuses(log_content, expected):
         assert result == expected
 
 
+def test_libfabric_warning_does_not_fail_startup(mock_log_dir):
+    """A provider warning should not mask a subsequent ready signature."""
+    warning = (
+        "libfabric:132:1234567890::cxi:ep_ctrl:cxip_ep_close():869<warn> "
+        "fixture-host: Unable to free EP object: Device or resource busy\n"
+    )
+    log_file = mock_log_dir / "test_job.123.err"
+    log_file.write_text(warning)
+    assert is_server_running("test_job", "123", mock_log_dir) == "LAUNCHING"
+
+    log_file.write_text(warning + MODEL_READY_SIGNATURE + "\n")
+    assert is_server_running("test_job", "123", mock_log_dir) == "RUNNING"
+
+    fatal = "Traceback: unable to load the model"
+    log_file.write_text(warning + fatal + "\n")
+    assert is_server_running("test_job", "123", mock_log_dir) == ("FAILED", fatal)
+
+
+def test_fatal_error_with_warning_marker_in_message_stays_fatal(mock_log_dir):
+    """A marker in error text is not the libfabric severity field."""
+    fatal = "ERROR: unable to start; previous message contained <warn> text"
+    log_file = mock_log_dir / "test_job.123.err"
+    log_file.write_text(fatal + "\n")
+    assert is_server_running("test_job", "123", mock_log_dir) == ("FAILED", fatal)
+
+
 def test_get_base_url_found():
     """Test that get_base_url returns the correct base URL."""
     test_dict = {"server_address": "http://localhost:8000"}
